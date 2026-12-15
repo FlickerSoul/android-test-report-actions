@@ -1,0 +1,36 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<testsuites tests="5" failures="3" errors="0" skipped="1" time="0.000" timestamp="2026-12-15T12:24:26" hostname="localhost">
+  <testsuite name="o.s.audio.ReportSample" tests="3" failures="1" errors="0" skipped="1" time="0.001" timestamp="2026-12-15T12:24:26" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="passes" classname="o.s.audio.ReportSample" time="0.001" />
+    <testcase name="fails" classname="o.s.audio.ReportSample" time="0.000">
+      <failure>java.lang.AssertionError: expected:&lt;1&gt; but was:&lt;2&gt;
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:647)
+	at o.s.audio.ReportSample.fails(ReportSample.kt:12)
+</failure>
+    </testcase>
+    <testcase name="ignored" classname="o.s.audio.ReportSample" time="0.000">
+      <skipped />
+    </testcase>
+  </testsuite>
+  <testsuite name="o.s.audio.ReportCrashSample" tests="1" failures="1" errors="0" skipped="0" time="0.010" timestamp="2026-12-15T12:24:26" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="crashes" classname="o.s.audio.ReportCrashSample" time="0.010">
+      <failure>Test failed with status -1</failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="android-test" tests="1" failures="1" errors="0" skipped="0" time="0.000" timestamp="2026-12-15T12:24:26" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5554" />
+    </properties>
+    <testcase name="testRunFailed" classname="android-test" time="0.000">
+      <failure>Test run failed to complete. Instrumentation run failed due to Process crashed.</failure>
+    </testcase>
+  </testsuite>
+</testsuites>

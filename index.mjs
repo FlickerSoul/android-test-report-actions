@@ -91,18 +91,42 @@ function makeJumpLink(options) {
 /**
  * Parse Android Test Report XML file
  * @param {string} xmlFile - The XML file to parse
- * @returns {XMLData}
+ * @returns {XMLData[]} - One entry per test suite in the file
  * @throws {Error} - Throws error if file is not found
  * @throws {Error} - Throws error if file is not valid XML
  */
 function parseXML(xmlFile) {
   console.log(`Parsing: ${xmlFile}`);
 
-  let hasSeenFailure = false;
-
   // Read XML file
   const data = fs.readFileSync(xmlFile);
 
+  let result;
+
+  console.log("Start parsing");
+
+  // Parse XML
+  parser.parseString(data, (err, parsed) => {
+    if (err) throw err;
+    result = parsed;
+  });
+
+  console.log("End parsing");
+
+  // AGP 9 wraps the suites of a connected test run in <testsuites>
+  const suites = result.testsuite
+    ? [result.testsuite]
+    : (result.testsuites.testsuite ?? []);
+
+  return suites.map(parseSuite);
+}
+
+/**
+ * Parse one test suite element
+ * @param {object} root - The testsuite element
+ * @returns {XMLData}
+ */
+function parseSuite(root) {
   /** @type {Table | null} */
   let errorTable = null;
 
@@ -120,81 +144,70 @@ function parseXML(xmlFile) {
     time: "0",
   };
 
-  console.log("Start parsing");
+  for (const [dataName, dataValue] of Object.entries(root.$)) {
+    if (dataName === "hostname") continue;
+    switch (dataName) {
+      case "tests":
+      case "skipped":
+      case "failures":
+      case "errors":
+        summaryData[dataName] = parseInt(dataValue);
+        break;
+      default:
+        summaryData[dataName] = dataValue;
+    }
+  }
 
-  // Parse XML
-  parser.parseString(data, (err, result) => {
-    if (err) throw err;
-    const root = result.testsuite;
-    const attributes = root.$;
+  (root.testcase ?? []).forEach((elem) => {
+    const attributes = elem.$;
 
-    for (const [dataName, dataValue] of Object.entries(attributes)) {
-      if (dataName === "hostname") continue;
-      switch (dataName) {
-        case "tests":
-        case "skipped":
-        case "failures":
-        case "errors":
-          summaryData[dataName] = parseInt(dataValue);
-          break;
-        default:
-          summaryData[dataName] = dataValue;
+    if (elem.failure) {
+      if (!errorTable) {
+        errorTable = createFailureTable();
       }
+
+      // AGP 9 writes <failure> without attributes, which xml2js parses to a plain string
+      const failure = elem.failure[0];
+      const failureStackTrace = failure._ ?? failure;
+      const failureMsg = failure.$?.message ?? failureStackTrace.split("\n")[0];
+      const failureType = failure.$?.type ?? "N/A";
+
+      /** @type {TableRow} */
+      let errorRow = [];
+
+      errorRow.push({
+        data: attributes.name,
+      });
+      errorRow.push({
+        data: failureMsg,
+      });
+      errorRow.push({
+        data: failureType,
+      });
+      errorRow.push({
+        data: attributes.time.toString(),
+      });
+      errorRow.push({
+        data: failureStackTrace,
+      });
+
+      errorTable.push(errorRow);
     }
 
-    root.testcase.forEach((elem) => {
-      const attributes = elem.$;
-
-      if (elem.failure) {
-        if (!errorTable) {
-          errorTable = createFailureTable();
-        }
-
-        const failureMsg = elem.failure[0].$.message;
-        const failureType = elem.failure[0].$.type;
-        const failureStackTrace = elem.failure[0]._;
-
-        hasSeenFailure = true;
-
-        /** @type {TableRow} */
-        let errorRow = [];
-
-        errorRow.push({
-          data: attributes.name,
-        });
-        errorRow.push({
-          data: failureMsg,
-        });
-        errorRow.push({
-          data: failureType,
-        });
-        errorRow.push({
-          data: attributes.time.toString(),
-        });
-        errorRow.push({
-          data: failureStackTrace,
-        });
-
-        errorTable.push(errorRow);
+    if (elem.skipped) {
+      if (skippedTable === null) {
+          skippedTable = createSkippedTable();
       }
 
-      if (elem.skipped) {
-        if (skippedTable === null) {
-            skippedTable = createSkippedTable();
-        }
+      /** @type {TableRow} */
+      let skipRow = []
 
-        /** @type {TableRow} */
-        let skipRow = []
-
-        Object.entries(attributes).forEach(([key, value]) => {
-          skipRow.push({ data: value.toString() });
-        });
-        skippedTable.push(skipRow);
-      }
-    });
+      Object.entries(attributes).forEach(([key, value]) => {
+        skipRow.push({ data: value.toString() });
+      });
+      skippedTable.push(skipRow);
+    }
   });
-
-  console.log("End parsing");
 
   return {
     summary: summaryData,
@@ -258,11 +271,8 @@ function main(baseDir) {
     time: 0,
   };
 
-  files.forEach((file) => {
-    const { summary, failure, skip } = parseXML(file);
-
-    const failureWhere = failure && failure[1][0].data;
-    const skipWhere = skip && skip[1][0].data;
+  files.flatMap(parseXML).forEach(({ summary, failure, skip }) => {
+    const where = summary.name;
 
     /** @type {TableRow} */
     let row = [];
@@ -271,12 +281,12 @@ function main(baseDir) {
         case "failures":
         case "errors":
           row.push({
-            data: (value > 0) ? `<a href="${makeJumpLink({where: failureWhere, postfix: failurePostfix})}" id="${makeAnchorId({where: failureWhere, postfix: failurePostfix, back: true})}">${value}</a>` : "0",
+            data: (value > 0) ? `<a href="${makeJumpLink({where, postfix: failurePostfix})}" id="${makeAnchorId({where, postfix: failurePostfix, back: true})}">${value}</a>` : "0",
           });
           break;
         case "skipped":
           row.push({
-            data: (value > 0) ? (showSkipped ? `<a href="${makeJumpLink({where: skipWhere, postfix: skipPostfix})}" id="${makeAnchorId({where: skipWhere, postfix: skipPostfix, back: true})}">${value}</a>`: value.toString()) : "0",
+            data: (value > 0) ? (showSkipped ? `<a href="${makeJumpLink({where, postfix: skipPostfix})}" id="${makeAnchorId({where, postfix: skipPostfix, back: true})}">${value}</a>`: value.toString()) : "0",
           });
           break;
         default:
@@ -306,11 +316,11 @@ function main(baseDir) {
     summaryTable.push(row);
 
     if (failure) {
-      failures[failureWhere] = failure;
+      (failures[where] ??= createFailureTable()).push(...failure.slice(1));
     }
 
     if (showSkipped && skip) {
-      skips[skipWhere] = skip;
+      (skips[where] ??= createSkippedTable()).push(...skip.slice(1));
     }
   });
 
