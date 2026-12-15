@@ -1,4 +1,4 @@
-import core from "@actions/core";
+import * as core from "@actions/core";
 import fs from "fs";
 import xml2js from "xml2js";
 import { globSync } from "glob";
